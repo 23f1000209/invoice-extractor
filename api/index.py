@@ -34,6 +34,10 @@ def extract(req: ExtractRequest):
             "date": ""
         }
 
+    # Vendor = first non-empty line
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    vendor = lines[0] if lines else ""
+
     # Currency
     currency_match = re.search(
         r"\b(USD|EUR|GBP)\b",
@@ -49,7 +53,7 @@ def extract(req: ExtractRequest):
 
     # Date
     date_match = re.search(
-        r"2026-\d{2}-\d{2}",
+        r"\d{4}-\d{2}-\d{2}",
         text
     )
 
@@ -60,28 +64,24 @@ def extract(req: ExtractRequest):
     )
 
     # Amount
+    amount = 0.0
+
+    # Try to find amount after words like Amount, Total, Due
     amount_match = re.search(
-        r"(\d+(?:\.\d+)?)",
+        r"(?i)(?:amount|total|due)[^0-9]*([0-9]+(?:\.[0-9]+)?)",
         text
     )
 
-    amount = (
-        float(amount_match.group(1))
-        if amount_match
-        else 0.0
-    )
+    if amount_match:
+        amount = float(amount_match.group(1))
+    else:
+        # Fallback: find first number that's not part of a date
+        nums = re.findall(r"\d+(?:\.\d+)?", text)
 
-    # Vendor
-    vendor = ""
-
-    lines = [line.strip() for line in text.split("\n")]
-
-    for line in lines:
-        if len(line) > 3:
-            if not re.search(r"\b(USD|EUR|GBP)\b", line):
-                if not re.search(r"2026-\d{2}-\d{2}", line):
-                    vendor = line
-                    break
+        for n in nums:
+            if not re.match(r"20\d{2}", n):
+                amount = float(n)
+                break
 
     return {
         "vendor": vendor,
